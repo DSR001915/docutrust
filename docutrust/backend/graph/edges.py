@@ -38,3 +38,12 @@ def route_after_grading(state: GraphState) -> str:
     # to web fallback rather than looping again or silently answering from
     # bad context.
     return "web_fallback"
+
+
+def route_after_rewrite(state: GraphState) -> str:
+    """If the rewrite produced the same query we already searched, another
+    retrieval would return the same chunks and the same grade -- skip
+    straight to the fallback instead of burning an iteration on it."""
+    if state.get("rewrite_stalled"):
+        return "web_fallback"
+    return "retrieve"

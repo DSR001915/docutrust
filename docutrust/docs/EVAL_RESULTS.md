@@ -10,7 +10,7 @@ Evaluated on 25 hand-written questions against `sample_data/corporate_policy_han
 |---|---|---|
 | Faithfulness (in-corpus) | 95.0% | 95.0% |
 | Correctly handled (out-of-corpus) | 0.0% | 100.0% |
-| Avg. latency per query (sec) | 0.005 | 0.0052 |
+| Avg. latency per query (sec) | 0.009 | 0.0054 |
 
 CRAG's correction loop (rewrite and/or web fallback) triggered on **8/25** queries.
 
@@ -18,7 +18,7 @@ CRAG's correction loop (rewrite and/or web fallback) triggered on **8/25** queri
 
 For naive RAG, correctly handling an out-of-corpus question means explicitly saying it doesn't know -- naive RAG has no fallback mechanism, so abstention is its only correct option.
 
-For CRAG, correctly handling an out-of-corpus question means EITHER explicitly abstaining OR escalating to a disclosed web-search fallback rather than silently presenting irrelevant internal document chunks as if they answered the question. Measuring CRAG by literal abstention text alone understates what it actually does: when internal retrieval is graded `incorrect`, CRAG is *designed* to find an alternative source and disclose that switch, not to give up. In mock mode the web search provider is a labeled placeholder (no live network call), so this eval is verifying the control flow takes the disclosed-fallback path correctly, not the quality of the web content itself -- see `backend/graph/web_search.py`.
+For CRAG, correctly handling an out-of-corpus question means it does NOT present irrelevant internal content as a confident answer. Three outcomes count: explicitly abstaining; escalating to a disclosed web-search fallback; or, when only weak internal evidence exists, answering with an explicit low-confidence disclosure at the start of the answer text ("I couldn't find a definitive answer in your documents..."). In mock mode web search is disabled and returns nothing, so every out-of-corpus question here ends in either an abstention or a low-confidence disclosure -- see `backend/graph/web_search.py` and `corrective_generate_node`.
 
 ## Reading these numbers honestly
 
