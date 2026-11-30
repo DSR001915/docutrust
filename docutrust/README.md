@@ -11,6 +11,7 @@
 <img src="https://img.shields.io/badge/MongoDB-Traces-47A248?style=for-the-badge&logo=mongodb&logoColor=white" alt="MongoDB"/>
 <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker"/>
 
+<a href="https://github.com/DSR001915/docutrust/actions/workflows/ci.yml"><img src="https://github.com/DSR001915/docutrust/actions/workflows/ci.yml/badge.svg" alt="CI status"/></a>
 <img src="https://img.shields.io/badge/tests-71%20passing-3DDC84?style=flat-square&logo=pytest&logoColor=white" alt="71 tests passing"/>
 <img src="https://img.shields.io/badge/mode-mock%20%7C%20local%20%7C%20API-F2A93B?style=flat-square" alt="Provider modes"/>
 <img src="https://img.shields.io/badge/license-MIT-8C94A6?style=flat-square" alt="MIT license"/>
