@@ -16,3 +16,6 @@ build/
 .idea/
 .vscode/
 *.swp
+
+# Ollama data (models + private identity key) must never be committed
+.ollama/

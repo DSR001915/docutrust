@@ -19,3 +19,9 @@ assets/
 docs/
 backend/tests/
 README.md
+.github/
+.ollama/
+# Large presentation/demo files at the repo root are not needed in the image
+/*.mp4
+/*.pptx
+/Devansh_DocuTrust.pdf
