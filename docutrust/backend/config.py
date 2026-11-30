@@ -6,11 +6,19 @@ Loads from environment variables / a .env file. All CRAG tuning knobs
 and adjust without hunting through node code.
 """
 from functools import lru_cache
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# The project's .env (next to .env.example), found from this file's location
+# rather than the current directory -- otherwise starting the server from
+# another folder silently ignores .env and runs in demo mode.
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+ENV_FILE = PROJECT_DIR / ".env"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     # --- Provider mode switches ---
     # "mock": deterministic, dependency-free stand-ins (no model downloads,
