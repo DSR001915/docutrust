@@ -20,6 +20,8 @@ chunks/pages without re-parsing the answer text.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -63,6 +65,17 @@ Rules you must follow:
    caveats beyond what the context warrants."""
 
 
+NOT_FOUND_ANSWER = (
+    "I couldn't find an answer to this in your documents, so I don't have enough "
+    "information to answer it confidently. Try rephrasing with terms the document "
+    "would use, or upload a document that covers this topic."
+)
+
+
+def _not_found(used_web_fallback: bool) -> GenerationResult:
+    return GenerationResult(answer=NOT_FOUND_ANSWER, citations=[], used_web_fallback=used_web_fallback)
+
+
 def _build_context_block(context_chunks: list[RankedCandidate]) -> str:
     lines = []
     for i, chunk in enumerate(context_chunks, start=1):
@@ -93,6 +106,8 @@ class AnthropicLLM(BaseLLM):
     def generate_answer(
         self, query: str, context_chunks: list[RankedCandidate], used_web_fallback: bool = False
     ) -> GenerationResult:
+        if not context_chunks:
+            return _not_found(used_web_fallback)  # nothing to ground on: never call the model
         context_block = _build_context_block(context_chunks)
         fallback_note = (
             "\n\nNOTE: some of the chunks above came from a web search fallback "
@@ -148,6 +163,8 @@ class OllamaLLM(BaseLLM):
     def generate_answer(
         self, query: str, context_chunks: list[RankedCandidate], used_web_fallback: bool = False
     ) -> GenerationResult:
+        if not context_chunks:
+            return _not_found(used_web_fallback)
         context_block = _build_context_block(context_chunks)
         user_message = (
             f"Context chunks:\n\n{context_block}\n\nQuestion: {query}\n\n"
@@ -208,14 +225,7 @@ class MockLLM(BaseLLM):
         self, query: str, context_chunks: list[RankedCandidate], used_web_fallback: bool = False
     ) -> GenerationResult:
         if not context_chunks:
-            return GenerationResult(
-                answer=(
-                    "I don't have enough information in the available documents "
-                    "to answer this question."
-                ),
-                citations=[],
-                used_web_fallback=used_web_fallback,
-            )
+            return _not_found(used_web_fallback)
 
         # used_web_fallback=True means at least some chunks are web results,
         # which don't carry a meaningful "internal relevance" score in the
@@ -224,29 +234,38 @@ class MockLLM(BaseLLM):
         # corrective-generate path where web fallback already happened.
         abstention_floor = settings.relevance_threshold_ambiguous
         if not used_web_fallback and all(c.score < abstention_floor for c in context_chunks):
-            return GenerationResult(
-                answer=(
-                    "I don't have enough information in the available documents "
-                    "to answer this question confidently. The most relevant "
-                    "content found does not appear to address what was asked."
-                ),
-                citations=[],
-                used_web_fallback=used_web_fallback,
-            )
+            return _not_found(used_web_fallback)
 
-        sentences_with_source = []
+        # A real LLM uses only the passages that actually answer the question
+        # (system prompt rule 4: be concise). The mock approximates that by
+        # keeping passages scoring within 75% of the best one -- otherwise a
+        # data-access question also gets unrelated retention and laptop
+        # sentences just because they cleared the weak-match floor.
+        relevance_cutoff = max(c.score for c in context_chunks) * 0.75
+
+        # One best-matching sentence per chunk; overlapping chunks often
+        # yield the same sentence, so cite each distinct sentence once.
+        answer_parts: list[str] = []
+        cited_ids: list[str] = []
+        seen_sentences: set[str] = set()
         for i, chunk in enumerate(context_chunks, start=1):
+            if chunk.score < relevance_cutoff:
+                continue
             best_sentence = _best_matching_sentence(query, chunk.text)
-            sentences_with_source.append((best_sentence, i))
+            key = " ".join(best_sentence.lower().split())
+            if key in seen_sentences:
+                continue
+            seen_sentences.add(key)
+            answer_parts.append(f"{best_sentence} [{i}]")
+            cited_ids.append(chunk.chunk_id)
 
-        answer_parts = [f"{sentence} [{idx}]" for sentence, idx in sentences_with_source]
         prefix = (
             "Based on a web search fallback combined with available documents: "
             if used_web_fallback
-            else "Based on the available documents: "
+            else ""
         )
         answer_text = prefix + " ".join(answer_parts)
-        citations = [chunk.chunk_id for chunk in context_chunks]
+        citations = cited_ids
 
         return GenerationResult(answer=answer_text, citations=citations, used_web_fallback=used_web_fallback)
 
@@ -307,6 +326,9 @@ class MockLLM(BaseLLM):
 def _best_matching_sentence(query: str, text: str) -> str:
     import re
 
+    # PDF text keeps the page's hard line wraps ("must be\nsubmitted");
+    # collapse them so extracted sentences read as normal prose.
+    text = " ".join(text.split())
     sentences = re.split(r"(?<=[.!?])\s+", text)
     query_words = set(re.findall(r"[a-zA-Z0-9]+", query.lower()))
 
@@ -322,6 +344,9 @@ def _best_matching_sentence(query: str, text: str) -> str:
     return best_sentence.strip()
 
 
+# Cached per process: real providers load model weights / open clients
+# on construction, which must not happen on every request.
+@lru_cache(maxsize=1)
 def get_llm() -> BaseLLM:
     """Factory: returns the configured LLM provider based on
     settings.llm_provider ("anthropic" | "ollama" | "mock"), with graceful

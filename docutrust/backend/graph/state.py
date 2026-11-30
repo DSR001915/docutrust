@@ -32,10 +32,13 @@ class GraphState(TypedDict, total=False):
     used_web_fallback: bool
     web_results: list[RankedCandidate]  # web search results, normalized to RankedCandidate shape
     rewrite_reason: str                 # why a rewrite was triggered, fed to rewrite_query()
+    rewrite_stalled: bool               # last rewrite returned the same query -> retrying is pointless
 
     # --- final output ---
     final_answer: str
+    low_confidence: bool                # answered from weak evidence only; disclosed in the answer
     citations: list[str]                # chunk_ids cited in final_answer
+    context_chunks: list[RankedCandidate]  # exact list passed to the LLM; [n] markers index into it
 
     # --- trace (append-only log of node transitions, for the UI + Mongo) ---
     trace: list[dict]
@@ -53,7 +56,10 @@ def initial_state(run_id: str, query: str) -> GraphState:
         used_web_fallback=False,
         web_results=[],
         rewrite_reason="",
+        rewrite_stalled=False,
         final_answer="",
+        low_confidence=False,
         citations=[],
+        context_chunks=[],
         trace=[],
     )

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 150" width="1200" height="150" role="img" aria-label="Internship and certifications">
+  <defs>
+    <linearGradient id="cbg" x1="0" x2="1"><stop offset="0" stop-color="#0B1220"/><stop offset="1" stop-color="#14213A"/></linearGradient>
+    <linearGradient id="cshine" x1="0" x2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <style>
+      .spin { animation: spin 14s linear infinite; transform-origin: 110px 75px; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .bob { animation: bob 3s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+      @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+    </style>
+  </defs>
+  <rect width="1200" height="150" rx="16" fill="url(#cbg)"/>
+  <g class="spin" fill="none" stroke="#F2A93B" stroke-opacity=".35" stroke-width="2" stroke-dasharray="4 8">
+    <circle cx="110" cy="75" r="50"/>
+  </g>
+  <g class="bob">
+    <path d="M96 92 L88 122 L100 114 L108 126 L114 96 Z" fill="#F97316"/>
+    <path d="M124 92 L132 122 L120 114 L112 126 L106 96 Z" fill="#C2410C"/>
+    <circle cx="110" cy="72" r="30" fill="#F2A93B"/>
+    <circle cx="110" cy="72" r="22" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
+    <path d="M110 58 L114 67 L124 68 L116 74 L119 84 L110 79 L101 84 L104 74 L96 68 L106 67 Z" fill="#fff"/>
+  </g>
+  <text x="190" y="70" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="38" font-weight="800" fill="#E8E6E0">Internship &amp; Certifications</text>
+  <clipPath id="ctext"><text x="190" y="70" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="38" font-weight="800">Internship &amp; Certifications</text></clipPath>
+  <g clip-path="url(#ctext)">
+    <rect x="150" y="20" width="120" height="70" fill="url(#cshine)" transform="skewX(-20)">
+      <animate attributeName="x" values="150;1100" dur="4.5s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+  <text x="192" y="104" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace" font-size="16" fill="#8C94A6">AI &amp; Machine Learning with Python · Venura · May – June 2026</text>
+  <g transform="translate(1080 75)">
+    <circle r="7" fill="#3DDC84"><animate attributeName="r" values="7;10;7" dur="2s" repeatCount="indefinite"/></circle>
+    <circle r="7" fill="none" stroke="#3DDC84"><animate attributeName="r" values="7;26" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="2s" repeatCount="indefinite"/></circle>
+    <text x="20" y="5" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace" font-size="14" fill="#3DDC84">verified</text>
+  </g>
+</svg>

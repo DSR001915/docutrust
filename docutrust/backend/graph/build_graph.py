@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from langgraph.graph import StateGraph, END
 
-from backend.graph.edges import route_after_grading
+from backend.graph.edges import route_after_grading, route_after_rewrite
 from backend.graph.nodes import (
     corrective_generate_node,
     generate_node,
@@ -53,8 +53,13 @@ def build_crag_graph():
         },
     )
 
-    # Rewritten query needs a fresh retrieval pass before it can be re-graded.
-    graph.add_edge("rewrite_query", "retrieve")
+    # Rewritten query needs a fresh retrieval pass before it can be re-graded,
+    # unless the rewrite was a no-op, in which case retrying is pointless.
+    graph.add_conditional_edges(
+        "rewrite_query",
+        route_after_rewrite,
+        {"retrieve": "retrieve", "web_fallback": "web_fallback"},
+    )
 
     graph.add_edge("web_fallback", "corrective_generate")
 
