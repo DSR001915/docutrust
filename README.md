@@ -707,6 +707,77 @@ deterministic — not LLM-generated metadata.
 
 ---
 
+## 🏅 Internship & Certifications
+
+<div align="center">
+<img src="assets/readme/certificates.svg" alt="Internship and certifications: AI and Machine Learning with Python, Venura, May to June 2026" width="100%"/>
+</div>
+
+<br/>
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top">
+
+### 🎓 Certificate of Internship
+
+<a href="assets/certificates/internship-certificate.pdf">
+  <img src="assets/certificates/internship-certificate.jpg" alt="Certificate of Internship: AI and Machine Learning with Python, Venura" width="100%"/>
+</a>
+
+<a href="assets/certificates/internship-certificate.pdf"><img src="https://img.shields.io/badge/View%20PDF-Internship-F97316?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="View internship certificate PDF"/></a>
+
+</td>
+<td width="50%" align="center" valign="top">
+
+### 🤝 Certificate of Participation
+
+<a href="assets/certificates/participation-certificate.pdf">
+  <img src="assets/certificates/participation-certificate.jpg" alt="Certificate of Participation: AI and Machine Learning with Python training program, Venura Tech" width="100%"/>
+</a>
+
+<a href="assets/certificates/participation-certificate.pdf"><img src="https://img.shields.io/badge/View%20PDF-Participation-0B1F3A?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="View participation certificate PDF"/></a>
+
+</td>
+</tr>
+</table>
+
+### 📌 Details
+
+<table>
+<tr>
+<th align="left"></th>
+<th align="left">🎓 Internship</th>
+<th align="left">🤝 Participation</th>
+</tr>
+<tr><td><b>Name</b></td><td colspan="2">Devansh Singh Raghuvanshi</td></tr>
+<tr><td><b>Program</b></td><td>Artificial Intelligence &amp; Machine Learning with Python</td><td>AI &amp; Machine Learning with Python (training program)</td></tr>
+<tr><td><b>Organization</b></td><td>Venura</td><td>Venura Tech</td></tr>
+<tr><td><b>Duration</b></td><td colspan="2">01 May 2026 – 30 June 2026</td></tr>
+<tr><td><b>Issued on</b></td><td>11 July 2026</td><td>12 July 2026</td></tr>
+<tr><td><b>Certificate ID</b></td><td><code>VEN/INC/AI/26/111</code></td><td><code>VEN/PC/AI/26/231</code></td></tr>
+<tr><td><b>Signed by</b></td><td>Thanuja Reddy, Program Director</td><td>Satya Nagendra, Program Director</td></tr>
+</table>
+
+### 💡 Key learnings
+
+<table>
+<tr>
+<td align="center" width="16%">💻<br/><b>Python</b><br/><sub>Programming</sub></td>
+<td align="center" width="16%">🧠<br/><b>Machine</b><br/><sub>Learning</sub></td>
+<td align="center" width="16%">🕸️<br/><b>Deep</b><br/><sub>Learning</sub></td>
+<td align="center" width="16%">📊<br/><b>Data Analysis</b><br/><sub>&amp; Visualization</sub></td>
+<td align="center" width="16%">🏋️<br/><b>AI Model</b><br/><sub>Training</sub></td>
+<td align="center" width="16%">🌍<br/><b>Real-world</b><br/><sub>AI Applications</sub></td>
+</tr>
+</table>
+
+### 📖 Description
+
+Successfully completed a two-month internship in **Artificial Intelligence & Machine Learning with Python** at **Venura** (Learn · Build · Launch). The work covered real-world AI and ML concepts end to end: Python programming, machine learning, deep learning, data analysis and visualization, AI model training, and applying these to real-world AI applications. The certificate recognises dedication, consistency, teamwork and a strong willingness to learn throughout the internship.
+
+---
+
 ## 📄 License
 
 MIT — see [LICENSE](LICENSE)
