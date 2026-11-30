@@ -13,10 +13,6 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    working-directory: docutrust
-
 jobs:
   tests:
     name: Tests (Python ${{ matrix.python }})
@@ -34,7 +30,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: docutrust/requirements-mock.txt
+          cache-dependency-path: requirements-mock.txt
 
       - name: Install dependencies (mock mode, no torch)
         run: pip install -r requirements-mock.txt
