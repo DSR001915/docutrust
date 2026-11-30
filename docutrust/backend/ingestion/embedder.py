@@ -24,6 +24,8 @@ see backend/config.py.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import hashlib
 import math
 import re
@@ -131,6 +133,9 @@ class MockEmbedder(BaseEmbedder):
         return [v / norm for v in vec]
 
 
+# Cached per process: real providers load model weights / open clients
+# on construction, which must not happen on every request.
+@lru_cache(maxsize=1)
 def get_embedder() -> BaseEmbedder:
     """Factory: returns the configured embedder provider.
 

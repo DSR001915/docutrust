@@ -24,6 +24,11 @@ from backend.reranker.cross_encoder import grade_relevance, get_reranker
 
 settings = get_settings()
 
+LOW_CONFIDENCE_PREFIX = (
+    "I couldn't find a definitive answer in your documents. The closest match "
+    "is below, but it may not answer your question, so check the source before relying on it.\n\n"
+)
+
 
 def _trace_event(state: GraphState, node: str, **details) -> dict:
     """Build a single trace entry. Appended to state["trace"] by every node
@@ -34,6 +39,18 @@ def _trace_event(state: GraphState, node: str, **details) -> dict:
         "timestamp": time.time(),
         **details,
     }
+
+
+def _relevant_chunks(candidates: list) -> list:
+    """Per-chunk relevance filter applied before any generation call.
+
+    Grading routes on the single best score, but the reranker always
+    returns rerank_top_k candidates -- so a "correct" grade (top chunk
+    >= relevance_threshold_correct) can still carry four chunks scoring
+    near zero. Passing those to the LLM lets it cite noise as evidence.
+    Every chunk must clear at least the "ambiguous" bar on its own."""
+    floor = settings.relevance_threshold_ambiguous
+    return [c for c in candidates if c.score >= floor]
 
 
 def retrieve_node(state: GraphState) -> dict:
@@ -101,6 +118,7 @@ def rewrite_query_node(state: GraphState) -> dict:
     llm = get_llm()
     reason = f"top reranker score {state['top_score']:.3f} graded as '{state['grade']}'"
     rewritten = llm.rewrite_query(state["current_query"], reason)
+    stalled = " ".join(rewritten.lower().split()) == " ".join(state["current_query"].lower().split())
 
     trace = state.get("trace", []) + [
         _trace_event(
@@ -110,6 +128,7 @@ def rewrite_query_node(state: GraphState) -> dict:
             rewritten_query=rewritten,
             reason=reason,
             iteration=state["iteration_count"] + 1,
+            stalled=stalled,
         )
     ]
 
@@ -117,6 +136,7 @@ def rewrite_query_node(state: GraphState) -> dict:
         "current_query": rewritten,
         "iteration_count": state["iteration_count"] + 1,
         "rewrite_reason": reason,
+        "rewrite_stalled": stalled,
         "trace": trace,
     }
 
@@ -134,12 +154,16 @@ def web_fallback_node(state: GraphState) -> dict:
             "web_fallback",
             query=state["current_query"],
             results_found=len(results),
+            provider=web_search.name,
         )
     ]
 
     return {
         "web_results": results,
-        "used_web_fallback": True,
+        # Only claim a web-assisted answer when web search actually returned
+        # something; an empty result set must not produce a "corrected with
+        # web search" banner on what is really a "not found" answer.
+        "used_web_fallback": bool(results),
         "trace": trace,
     }
 
@@ -149,12 +173,16 @@ def generate_node(state: GraphState) -> dict:
     pass. Generate directly from the graded candidates, no web fallback
     needed."""
     llm = get_llm()
-    result = llm.generate_answer(state["original_query"], state["candidates"], used_web_fallback=False)
+    candidates = state["candidates"]
+    kept = _relevant_chunks(candidates)
+    result = llm.generate_answer(state["original_query"], kept, used_web_fallback=False)
 
     trace = state.get("trace", []) + [
         _trace_event(
             state,
             "generate",
+            chunks_used=len(kept),
+            chunks_dropped=len(candidates) - len(kept),
             citations_count=len(result.citations),
         )
     ]
@@ -162,6 +190,7 @@ def generate_node(state: GraphState) -> dict:
     return {
         "final_answer": result.answer,
         "citations": result.citations,
+        "context_chunks": kept,
         "trace": trace,
     }
 
@@ -178,14 +207,23 @@ def corrective_generate_node(state: GraphState) -> dict:
     llm = get_llm()
 
     internal_candidates = state.get("candidates", [])
-    if state["grade"] == "incorrect":
-        # Below even the ambiguous bar -- not worth presenting to the LLM.
-        kept_internal = []
-    else:
-        kept_internal = internal_candidates
+    web_results = list(state.get("web_results", []))
 
-    combined_context = list(kept_internal) + list(state.get("web_results", []))
-    result = llm.generate_answer(state["original_query"], combined_context, used_web_fallback=True)
+    # Filter per chunk, not per grade: an "ambiguous" grade only means the
+    # TOP chunk cleared the ambiguous bar -- the rest may not have. On an
+    # "incorrect" grade no chunk clears it, so this keeps nothing.
+    kept_internal = _relevant_chunks(internal_candidates)
+
+    combined_context = list(kept_internal) + web_results
+    result = llm.generate_answer(state["original_query"], combined_context, used_web_fallback=bool(web_results))
+
+    # We only get here because internal retrieval never graded "correct",
+    # even after rewriting. If the answer rests on weak internal evidence
+    # alone, it must say so up front -- otherwise "What is the maternity
+    # leave policy?" gets a confident-looking answer quoting an unrelated
+    # device-policy sentence.
+    low_confidence = bool(result.citations) and not web_results
+    answer = LOW_CONFIDENCE_PREFIX + result.answer if low_confidence else result.answer
 
     trace = state.get("trace", []) + [
         _trace_event(
@@ -195,11 +233,14 @@ def corrective_generate_node(state: GraphState) -> dict:
             internal_chunks_dropped=len(internal_candidates) - len(kept_internal),
             web_chunks_used=len(state.get("web_results", [])),
             citations_count=len(result.citations),
+            low_confidence=low_confidence,
         )
     ]
 
     return {
-        "final_answer": result.answer,
+        "final_answer": answer,
+        "low_confidence": low_confidence,
         "citations": result.citations,
+        "context_chunks": combined_context,
         "trace": trace,
     }

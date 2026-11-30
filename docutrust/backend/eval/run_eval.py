@@ -69,7 +69,7 @@ ABSTENTION_PHRASES = [
 
 
 def load_dataset() -> list[dict]:
-    with open(DATASET_PATH) as f:
+    with open(DATASET_PATH, encoding="utf-8") as f:
         data = json.load(f)
     return data["questions"]
 
@@ -125,8 +125,12 @@ def run_crag(question: dict, graph) -> dict:
     # matching (correctly_abstained) understates CRAG's real behavior here:
     # escalating to a disclosed fallback source is the intended, correct
     # outcome for an out-of-corpus question -- not a failure to abstain.
+    # A low-confidence answer is likewise disclosed in the answer text itself
+    # ("I couldn't find a definitive answer...") rather than presented as fact.
     correctly_handled = (
-        (correctly_abstained or result["used_web_fallback"]) if not question["in_corpus"] else None
+        (correctly_abstained or result["used_web_fallback"] or result.get("low_confidence", False))
+        if not question["in_corpus"]
+        else None
     )
 
     return {
@@ -236,18 +240,16 @@ def write_report(output_path, questions, naive_results, crag_results, naive_summ
         "explicitly saying it doesn't know -- naive RAG has no fallback "
         "mechanism, so abstention is its only correct option.",
         "",
-        "For CRAG, correctly handling an out-of-corpus question means EITHER "
-        "explicitly abstaining OR escalating to a disclosed web-search "
-        "fallback rather than silently presenting irrelevant internal "
-        "document chunks as if they answered the question. Measuring CRAG "
-        "by literal abstention text alone understates what it actually "
-        "does: when internal retrieval is graded `incorrect`, CRAG is "
-        "*designed* to find an alternative source and disclose that switch, "
-        "not to give up. In mock mode the web search provider is a labeled "
-        "placeholder (no live network call), so this eval is verifying the "
-        "control flow takes the disclosed-fallback path correctly, not the "
-        "quality of the web content itself -- see "
-        "`backend/graph/web_search.py`.",
+        "For CRAG, correctly handling an out-of-corpus question means it "
+        "does NOT present irrelevant internal content as a confident answer. "
+        "Three outcomes count: explicitly abstaining; escalating to a "
+        "disclosed web-search fallback; or, when only weak internal evidence "
+        "exists, answering with an explicit low-confidence disclosure at the "
+        "start of the answer text (\"I couldn't find a definitive answer in "
+        "your documents...\"). In mock mode web search is disabled and returns "
+        "nothing, so every out-of-corpus question here ends in either an "
+        "abstention or a low-confidence disclosure -- see "
+        "`backend/graph/web_search.py` and `corrective_generate_node`.",
         "",
         "## Reading these numbers honestly",
         "",
@@ -321,7 +323,7 @@ def write_report(output_path, questions, naive_results, crag_results, naive_summ
     ]
 
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w") as f:
+    with open(output_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
 

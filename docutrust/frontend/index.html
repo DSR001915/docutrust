@@ -3,103 +3,180 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DocuTrust — Self-Correcting Document Intelligence</title>
+  <title>DocuTrust · Verified answers from your documents</title>
+  <meta name="description" content="Ask questions about your PDFs. Every answer is checked against your documents and cites the exact page." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233DDC84'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' fill='none' stroke='%230E1420' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
 
   <header class="topbar">
-    <div class="topbar-brand">
-      <span class="brand-mark">DT</span>
+    <button class="icon-btn sidebar-toggle" id="sidebarToggle" aria-label="Open document library" aria-controls="sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <a class="brand" href="/" id="brandHome" title="Start a new chat">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+      </span>
       <div class="brand-text">
         <span class="brand-name">DocuTrust</span>
-        <span class="brand-tagline">Self-correcting document intelligence</span>
+        <span class="brand-tagline">Verified answers from your documents</span>
       </div>
+    </a>
+    <div class="topbar-right">
+      <button type="button" class="new-chat-btn" id="newChatBtn" hidden title="Clear this conversation and start over">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New chat</span>
+      </button>
+      <button type="button" class="mode-pill" id="modePill" hidden aria-haspopup="dialog" aria-controls="infoPanel">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+        Demo mode
+      </button>
+      <button type="button" class="status-pill" id="statusPill" aria-haspopup="dialog" aria-controls="infoPanel">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText" role="status">Connecting…</span>
+      </button>
     </div>
-    <div class="topbar-status" id="statusBadge">
-      <span class="status-dot"></span>
-      <span id="statusText">connecting…</span>
+
+    <div class="info-panel" id="infoPanel" role="dialog" aria-label="System status" hidden>
+      <div class="info-section" id="infoConnection"></div>
+      <div class="info-section" id="infoProviders"></div>
+      <div class="info-section" id="infoDemo"></div>
     </div>
   </header>
 
-  <main class="case-file">
+  <div class="layout">
 
-    <!-- LEFT: Evidence / document pane -->
-    <section class="pane pane-evidence" aria-label="Documents">
-      <div class="pane-header">
-        <span class="pane-label">Exhibits</span>
-        <span class="pane-sublabel" id="docCount">0 documents</span>
-      </div>
+    <!-- Sidebar: document library + history -->
+    <aside class="sidebar" id="sidebar" aria-label="Document library">
+      <div class="sidebar-section">
+        <div class="section-head">
+          <h2>Library <span class="count" id="docCount">0</span></h2>
+          <span class="lib-actions" id="libActions">
+            <button type="button" class="text-btn" id="clearAllBtn" hidden>Clear all</button>
+          </span>
+        </div>
 
-      <form id="uploadForm" class="upload-zone">
-        <input type="file" id="fileInput" accept="application/pdf" hidden />
-        <label for="fileInput" class="upload-trigger">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-            <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span>Drop a PDF or click to upload</span>
+        <label class="dropzone" id="dropzone" for="fileInput" tabindex="0">
+          <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple hidden />
+          <span class="dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0l-4.5 4.5M12 4l4.5 4.5M4 16v2.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V16"/></svg>
+          </span>
+          <span class="dropzone-title">Drop PDFs here</span>
+          <span class="dropzone-sub">or <u>browse files</u> · up to 25 MB</span>
         </label>
-        <div class="upload-status" id="uploadStatus"></div>
+
+        <ul class="upload-queue" id="uploadQueue" aria-live="polite"></ul>
+      </div>
+
+      <div class="sidebar-section grow">
+        <ul class="doc-list" id="docList"></ul>
+        <p class="doc-empty" id="docEmpty">No documents yet. Upload a PDF to get started.</p>
+      </div>
+
+      <div class="sidebar-section history" id="historySection" hidden>
+        <div class="section-head"><h2>Recent questions</h2></div>
+        <ul class="history-list" id="historyList"></ul>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <!-- Main: conversation -->
+    <main class="main">
+      <div class="thread" id="thread" aria-live="polite">
+
+        <section class="welcome" id="welcome">
+          <div class="welcome-badge" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="44" height="44" fill="none"><path d="M24 5l15 6v11c0 9.5-6.3 17.2-15 21-8.7-3.8-15-11.5-15-21V11l15-6z" fill="var(--surface-2)" stroke="var(--verified)" stroke-width="2"/><path d="M17 24.5l5 5 9.5-10.5" stroke="var(--verified)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h1>Ask your documents anything</h1>
+          <p class="welcome-sub">Every answer is checked against your PDFs before you see it, and cites the exact page it came from. If your documents don't cover a question, DocuTrust says so instead of guessing.</p>
+
+          <ol class="steps">
+            <li><span class="step-n">1</span><div><b>Upload</b><span>Add one or more PDFs to your library.</span></div></li>
+            <li><span class="step-n">2</span><div><b>Ask</b><span>Type a specific question in plain English.</span></div></li>
+            <li><span class="step-n">3</span><div><b>Verify</b><span>Click any citation to see the source passage.</span></div></li>
+          </ol>
+
+          <div class="suggestions" id="suggestions">
+            <span class="suggestions-label">Try asking</span>
+            <div class="suggestion-chips">
+              <button class="chip" type="button">How long must customer transaction records be retained?</button>
+              <button class="chip" type="button">Who must approve a request for expanded data access?</button>
+              <button class="chip" type="button">What is the daily meal reimbursement cap for international travel?</button>
+              <button class="chip" type="button">Is split-tunneling permitted on the company VPN?</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <div class="composer-box">
+          <textarea id="queryInput" rows="1" maxlength="1000" placeholder="Ask a question about your documents…" aria-label="Your question"></textarea>
+          <button type="submit" class="send-btn" id="sendBtn" aria-label="Ask">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="composer-hint">
+          <span id="composerHint">Answers come only from your documents. <kbd>Enter</kbd> to ask · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</span>
+          <span class="char-count" id="charCount"></span>
+        </div>
       </form>
+    </main>
+  </div>
 
-      <ul class="exhibit-list" id="documentList">
-        <!-- populated by app.js -->
-      </ul>
-    </section>
-
-    <!-- CENTER: Live verification ledger -->
-    <section class="pane pane-ledger" aria-label="Agent reasoning trace">
-      <div class="pane-header">
-        <span class="pane-label">Verification Ledger</span>
-        <span class="pane-sublabel" id="ledgerSublabel">awaiting query</span>
+  <dialog class="key-dialog" id="keyDialog" aria-labelledby="keyDialogTitle">
+    <form method="dialog" id="keyForm">
+      <div class="key-dialog-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>
       </div>
-
-      <div class="ledger-scroll" id="ledgerScroll">
-        <div class="ledger-empty" id="ledgerEmpty">
-          <p>Every retrieval gets graded before it reaches the answer.</p>
-          <p class="ledger-empty-sub">Ask a question to watch the self-correction process unfold, stamp by stamp.</p>
-        </div>
+      <h2 id="keyDialogTitle">Access key required</h2>
+      <p id="keyDialogText">This DocuTrust server is protected. Enter the access key you were given.</p>
+      <input type="password" id="keyInput" autocomplete="current-password" placeholder="Access key" required aria-label="Access key" />
+      <label class="key-remember"><input type="checkbox" id="keyRemember" checked /> Remember on this browser</label>
+      <div class="key-actions">
+        <button type="button" class="btn" id="keyCancel">Cancel</button>
+        <button type="submit" class="btn primary">Unlock</button>
       </div>
-    </section>
+    </form>
+  </dialog>
 
-    <!-- RIGHT: Answer / brief pane -->
-    <section class="pane pane-brief" aria-label="Answer">
-      <div class="pane-header">
-        <span class="pane-label">Brief</span>
-        <span class="pane-sublabel" id="briefSublabel">—</span>
+  <div class="toasts" id="toasts" aria-live="assertive"></div>
+
+  <template id="tplQuestion">
+    <div class="msg msg-user"><div class="bubble"></div></div>
+  </template>
+
+  <template id="tplAnswer">
+    <article class="msg msg-answer">
+      <header class="answer-head">
+        <span class="badge badge-working"><span class="spinner" aria-hidden="true"></span><span class="badge-text">Checking your documents…</span></span>
+        <span class="answer-meta"></span>
+      </header>
+      <div class="answer-body">
+        <div class="skeleton"><span></span><span></span><span></span></div>
       </div>
-
-      <div class="brief-scroll" id="briefScroll">
-        <div class="brief-empty">
-          <p>Your cited answer will appear here.</p>
-        </div>
+      <div class="sources" hidden>
+        <h3>Sources</h3>
+        <ol class="source-list"></ol>
       </div>
-
-      <div class="exhibits-cited" id="exhibitsCited" hidden>
-        <span class="exhibits-cited-label">Cited sources</span>
-        <div class="exhibits-cited-list" id="exhibitsCitedList"></div>
-      </div>
-    </section>
-
-  </main>
-
-  <footer class="query-bar">
-    <input
-      type="text"
-      id="queryInput"
-      class="query-input"
-      placeholder="Ask a question about your uploaded documents…"
-      autocomplete="off"
-    />
-    <button id="queryButton" class="query-submit">
-      <span>Ask</span>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M5 12h14m0 0l-6-6m6 6l-6 6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </button>
-  </footer>
+      <footer class="answer-foot">
+        <button type="button" class="link-btn steps-toggle" aria-expanded="true">
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          <span class="steps-label">How this was verified</span>
+        </button>
+        <button type="button" class="link-btn copy-btn" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>
+          <span>Copy</span>
+        </button>
+      </footer>
+      <ol class="timeline"></ol>
+    </article>
+  </template>
 
   <script src="/static/app.js"></script>
 </body>
