@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run that's still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: docutrust
+
+jobs:
+  tests:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 matches the Docker image; 3.13 matches local development.
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: docutrust/requirements-mock.txt
+
+      - name: Install dependencies (mock mode, no torch)
+        run: pip install -r requirements-mock.txt
+
+      - name: Run tests
+        # conftest.py forces mock providers and in-memory/temp storage, so
+        # no API keys, MongoDB or model downloads are needed here.
+        run: pytest backend/tests -q
+
+      - name: Eval smoke run (naive RAG vs CRAG, mock providers)
+        if: matrix.python == '3.12'
+        env:
+          DOCUTRUST_PROVIDER_MODE: mock
+          LLM_PROVIDER: mock
+          WEB_SEARCH_PROVIDER: mock
+          MONGO_URI: mongodb://127.0.0.1:1
+          CHROMA_PERSIST_DIR: ${{ runner.temp }}/eval-chroma
+        run: |
+          python -c "from backend.ingestion.service import ingest_pdf; ingest_pdf('sample_data/corporate_policy_handbook.pdf', original_filename='corporate_policy_handbook.pdf')"
+          python -m backend.eval.run_eval --output "$RUNNER_TEMP/EVAL_RESULTS.md"
+          cat "$RUNNER_TEMP/EVAL_RESULTS.md" >> "$GITHUB_STEP_SUMMARY"
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t docutrust:ci .
+
+      - name: Container starts healthy, as a non-root user
+        run: |
+          test "$(docker run --rm --entrypoint id docutrust:ci -un)" = "app"
+          docker run -d --name docutrust-ci -e MONGO_URI=mongodb://127.0.0.1:1 docutrust:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' docutrust-ci)
+            echo "health: $status"
+            [ "$status" = "healthy" ] && exit 0
+            sleep 3
+          done
+          docker logs docutrust-ci
+          exit 1
