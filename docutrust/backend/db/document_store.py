@@ -59,6 +59,15 @@ def list_documents() -> list[dict]:
     return _memory_store.list_all()
 
 
+def delete_all_document_metadata() -> None:
+    collection = documents_collection()
+    if collection is not None:
+        collection.delete_many({})
+    else:
+        for doc in _memory_store.list_all():
+            _memory_store.delete(doc["document_id"])
+
+
 def delete_document_metadata(document_id: str) -> None:
     collection = documents_collection()
     if collection is not None:

@@ -104,6 +104,36 @@ class VectorStore:
         """Remove all chunks belonging to a document (e.g. on re-upload)."""
         self._collection.delete(where={"document_id": document_id})
 
+    def list_documents(self) -> dict[str, dict]:
+        """Summarize what is actually searchable, per document_id:
+        {document_id: {"filename", "chunk_count", "page_count"}}.
+
+        This -- not the metadata store -- is the source of truth for the
+        library: a metadata record whose chunks are gone can't be searched,
+        and chunks without a metadata record still can."""
+        summary: dict[str, dict] = {}
+        if self._collection.count() == 0:
+            return summary
+        result = self._collection.get(include=["metadatas"])
+        pages: dict[str, set[int]] = {}
+        for meta in result["metadatas"]:
+            doc_id = meta["document_id"]
+            entry = summary.setdefault(
+                doc_id, {"filename": meta.get("document_name", "document.pdf"), "chunk_count": 0}
+            )
+            entry["chunk_count"] += 1
+            pages.setdefault(doc_id, set()).add(meta.get("page_number", 0))
+        for doc_id, entry in summary.items():
+            entry["page_count"] = len(pages[doc_id])
+        return summary
+
+    def clear(self) -> int:
+        """Delete every chunk. Returns how many were removed."""
+        ids = self._collection.get(include=[])["ids"]
+        if ids:
+            self._collection.delete(ids=ids)
+        return len(ids)
+
 
 _store_singleton: VectorStore | None = None
 

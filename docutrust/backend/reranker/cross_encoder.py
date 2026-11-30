@@ -19,6 +19,8 @@ backend/graph/nodes.py just calls into it and routes on the result.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -156,6 +158,9 @@ def _sigmoid(x: float) -> float:
     return 1.0 / (1.0 + math.exp(-x))
 
 
+# Cached per process: real providers load model weights / open clients
+# on construction, which must not happen on every request.
+@lru_cache(maxsize=1)
 def get_reranker() -> BaseReranker:
     """Factory: returns the configured reranker provider. Mirrors
     backend/ingestion/embedder.py's get_embedder() -- same setting,
