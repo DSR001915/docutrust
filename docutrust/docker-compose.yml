@@ -3,12 +3,18 @@ services:
     image: mongo:7
     container_name: docutrust-mongo
     restart: unless-stopped
+    # Security: bound to 127.0.0.1 so MongoDB is reachable from this machine
+    # (for running the backend outside Docker) but NOT from your network.
+    # This MongoDB has no password, so never change this to "27017:27017".
+    # If you only run the backend through docker-compose, you can delete the
+    # `ports` block entirely -- the backend reaches mongo over the internal
+    # compose network either way.
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -19,8 +25,11 @@ services:
       dockerfile: Dockerfile
     container_name: docutrust-backend
     restart: unless-stopped
+    # Security: published on 127.0.0.1 only. To expose DocuTrust to other
+    # machines, set DOCUTRUST_ACCESS_KEY first, then change this to
+    # "8000:8000" (ideally behind an HTTPS reverse proxy).
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       mongo:
         condition: service_healthy
@@ -32,15 +41,13 @@ services:
       #
       #     NOTE: these env var names must match backend/config.py's
       #     Settings field names exactly (pydantic-settings matches by
-      #     field name, case-insensitively -- it does NOT support arbitrary
-      #     aliases unless explicitly configured). If you add a new setting
-      #     to Settings, the env var here must be spelled the same way. ---
+      #     field name, case-insensitively). ---
       DOCUTRUST_PROVIDER_MODE: ${DOCUTRUST_PROVIDER_MODE:-mock}
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
       WEB_SEARCH_PROVIDER: ${WEB_SEARCH_PROVIDER:-mock}
 
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-6}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
@@ -53,6 +60,10 @@ services:
 
       CHROMA_PERSIST_DIR: /app/data/chroma
       CHROMA_COLLECTION: ${CHROMA_COLLECTION:-docutrust_chunks}
+
+      # --- Security (see .env.example) ---
+      DOCUTRUST_ACCESS_KEY: ${DOCUTRUST_ACCESS_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     volumes:
       - chroma_data:/app/data/chroma
     extra_hosts:
