@@ -16,6 +16,8 @@
     newChatBtn: $("newChatBtn"), brandHome: $("brandHome"),
     infoPanel: $("infoPanel"), infoConnection: $("infoConnection"), infoProviders: $("infoProviders"), infoDemo: $("infoDemo"),
     clearAllBtn: $("clearAllBtn"), libActions: $("libActions"),
+    keyDialog: $("keyDialog"), keyForm: $("keyForm"), keyInput: $("keyInput"), keyText: $("keyDialogText"),
+    keyRemember: $("keyRemember"), keyCancel: $("keyCancel"),
     sidebar: $("sidebar"), sidebarToggle: $("sidebarToggle"), scrim: $("scrim"),
     dropzone: $("dropzone"), fileInput: $("fileInput"), uploadQueue: $("uploadQueue"),
     docList: $("docList"), docEmpty: $("docEmpty"), docCount: $("docCount"),
@@ -36,6 +38,8 @@
     docTotal: 0,
     health: null,
     reconnectTimer: null,
+    memoryKey: "",       // access key when the browser won't let us store it
+    keyPrompt: null,     // shared promise so parallel 401s show one dialog
   };
 
   // ---------------------------------------------------------------- helpers
@@ -83,30 +87,90 @@
 
   function plural(n, word) { return `${n} ${word}${n === 1 ? "" : "s"}`; }
 
-  async function api(path, options = {}) {
-    const res = await fetch(path, options);
+  // ---------------------------------------------------------------- access key
+  // Only used when the server sets DOCUTRUST_ACCESS_KEY. The key is sent as
+  // a header on API calls and as the first WebSocket message, never in a URL.
+  const KEY_STORAGE = "docutrust.accessKey";
+  function getKey() {
+    try { return localStorage.getItem(KEY_STORAGE) || state.memoryKey; } catch { return state.memoryKey; }
+  }
+  function setKey(key, remember) {
+    state.memoryKey = key;
+    try {
+      if (key && remember) localStorage.setItem(KEY_STORAGE, key);
+      else localStorage.removeItem(KEY_STORAGE);
+    } catch { /* storage blocked: keep it in memory for this tab */ }
+  }
+  const authHeaders = () => (getKey() ? { "X-DocuTrust-Key": getKey() } : {});
+
+  function askForKey(message) {
+    if (state.keyPrompt) return state.keyPrompt;
+    state.keyPrompt = new Promise((resolve) => {
+      el.keyText.textContent = message || "This DocuTrust server is protected. Enter the access key you were given.";
+      el.keyInput.value = "";
+      const done = (ok) => {
+        el.keyForm.removeEventListener("submit", onSubmit);
+        el.keyCancel.removeEventListener("click", onCancel);
+        el.keyDialog.removeEventListener("cancel", onCancel);
+        if (el.keyDialog.open) el.keyDialog.close();
+        state.keyPrompt = null;
+        resolve(ok);
+      };
+      const onSubmit = (e) => {
+        e.preventDefault();
+        const key = el.keyInput.value.trim();
+        if (!key) return;
+        setKey(key, el.keyRemember.checked);
+        done(true);
+      };
+      const onCancel = (e) => { e?.preventDefault(); done(false); };
+      el.keyForm.addEventListener("submit", onSubmit);
+      el.keyCancel.addEventListener("click", onCancel);
+      el.keyDialog.addEventListener("cancel", onCancel);
+      el.keyDialog.showModal();
+      el.keyInput.focus();
+    });
+    return state.keyPrompt;
+  }
+
+  async function api(path, options = {}, retried = false) {
+    const res = await fetch(path, { ...options, headers: { ...(options.headers || {}), ...authHeaders() } });
     let body = null;
     try { body = await res.json(); } catch { /* non-JSON error page */ }
+    if (res.status === 401 && body && body.auth_required && !retried) {
+      const unlocked = await askForKey(getKey() ? "That access key didn't work. Please try again." : null);
+      if (unlocked) {
+        connect(); // re-authenticate the live connection with the new key
+        return api(path, options, true);
+      }
+      throw new Error("An access key is required.");
+    }
     if (!res.ok) throw new Error((body && body.detail) || `Request failed (${res.status})`);
     return body;
   }
 
   // ---------------------------------------------------------------- connection
   function connect() {
+    clearTimeout(state.reconnectTimer);
+    if (state.ws && state.ws.readyState <= WebSocket.OPEN) {
+      state.ws.onclose = null; // replacing this socket on purpose; don't trigger a reconnect loop
+      state.ws.close();
+    }
     setStatus("", "Connecting…");
     const ws = new WebSocket(WS_URL);
     state.ws = ws;
 
-    ws.onopen = () => {
-      state.connected = true;
-      state.reconnectDelay = 1000;
-      setStatus("online", "Ready");
-      updateComposer();
-      refreshInfoPanel();
-    };
+    // Always authenticate first; a server without an access key ignores it.
+    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", key: getKey() }));
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       state.connected = false;
+      if (event.code === 4401) {
+        setStatus("error", "Access key needed");
+        updateComposer();
+        askForKey(getKey() ? "That access key didn't work. Please try again." : null).then((ok) => { if (ok) connect(); });
+        return;
+      }
       if (state.busy) failCard("The connection dropped before the answer finished. Please ask again.");
       setStatus("error", "Offline · reconnecting");
       updateComposer();
@@ -119,6 +183,17 @@
     ws.onmessage = (event) => {
       let msg;
       try { msg = JSON.parse(event.data); } catch { return; }
+      if (msg.type === "ready") {
+        state.connected = true;
+        state.reconnectDelay = 1000;
+        setStatus("online", "Ready");
+        updateComposer();
+        // Refresh after (re)connecting: the server may have restarted, or an
+        // access key may have just been entered, unlocking provider details.
+        loadHealth();
+        loadDocuments();
+        return;
+      }
       if (!state.card) return;
       if (msg.type === "trace") addStep(state.card, msg.node, msg.data);
       else if (msg.type === "final") finishCard(state.card, msg.data);
@@ -235,7 +310,7 @@
     }
   }
 
-  function uploadFile(file) {
+  function uploadFile(file, retried = false) {
     const row = h("li", { class: "upload-item" },
       h("span", { class: "spinner", "aria-hidden": "true" }),
       h("span", { class: "name", title: file.name, text: file.name }),
@@ -260,6 +335,7 @@
     return new Promise((resolve) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", "/api/upload");
+      for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value);
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) {
           const pct = Math.round((e.loaded / e.total) * 100);
@@ -269,6 +345,13 @@
       xhr.onload = () => {
         let body = null;
         try { body = JSON.parse(xhr.responseText); } catch { /* ignore */ }
+        if (xhr.status === 401 && body && body.auth_required && !retried) {
+          row.remove();
+          askForKey(getKey() ? "That access key didn't work. Please try again." : null)
+            .then((ok) => (ok ? uploadFile(file, true) : null))
+            .then(resolve);
+          return;
+        }
         if (xhr.status >= 200 && xhr.status < 300 && body) {
           setRow("done", `✓ ${plural(body.page_count, "page")} indexed`);
           setTimeout(() => row.remove(), 6000);
@@ -643,6 +726,11 @@
       h("div", { class: "info-row" }, h("span", { text: "Searchable documents" }),
         h("span", { class: "val", text: `${state.docCount}${state.docTotal > state.docCount ? ` of ${state.docTotal}` : ""}` })),
       hs ? h("div", { class: "info-row" }, h("span", { text: "Indexed sections" }), h("span", { class: "val", text: String(hs.indexed_chunks ?? "–") })) : null,
+      hs && hs.auth_required ? h("div", { class: "info-row" }, h("span", { text: "Access" }),
+        h("span", { class: "val ok" }, "Protected by access key · ",
+          h("button", { type: "button", class: "text-btn", text: "Forget key", onclick: () => {
+            setKey("", false); closeInfoPanel(); toast("Access key removed from this browser", "success"); connect();
+          } }))) : null,
       conn ? null : h("div", { class: "info-actions" },
         h("button", { type: "button", class: "btn primary", text: "Reconnect now", onclick: () => {
           clearTimeout(state.reconnectTimer); state.reconnectDelay = 1000; connect();
@@ -657,8 +745,17 @@
     ] : []));
 
     const demo = hs && [hs.provider_mode, hs.llm_provider].includes("mock");
+    const cfg = (hs && hs.configured) || {};
+    const fellBack = [];
+    if (hs && cfg.llm_provider && cfg.llm_provider !== "mock" && hs.llm_provider === "mock") {
+      fellBack.push(`LLM_PROVIDER is set to "${cfg.llm_provider}", but it couldn't start (usually a missing or placeholder API key), so demo answers are used. Check the server log.`);
+    }
+    if (hs && cfg.provider_mode === "local" && hs.provider_mode === "mock") {
+      fellBack.push("DOCUTRUST_PROVIDER_MODE is \"local\", but the local models couldn't load (are the packages in requirements.txt installed?), so the demo search is used.");
+    }
     el.infoDemo.replaceChildren(...(demo ? [
       h("h4", { text: "About demo mode" }),
+      ...fellBack.map((t) => h("p", { class: "info-warn", text: t })),
       h("p", { text: "DocuTrust is running on lightweight offline stand-ins, so it works with no API keys or downloads. Answers are pasted straight from your documents rather than written, and relevance is judged by word overlap rather than meaning." }),
       h("p", { text: "For real answers, set these in the project's .env file and restart the server:" }),
       h("pre", { text: "DOCUTRUST_PROVIDER_MODE=local\nLLM_PROVIDER=anthropic   # or ollama\nANTHROPIC_API_KEY=…" }),

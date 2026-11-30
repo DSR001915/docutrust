@@ -1,0 +1,21 @@
+# Keep the build context small and free of secrets / local state.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+env/
+chroma_data/
+data/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.git/
+.gitignore
+.idea/
+.vscode/
+*.log
+assets/
+docs/
+backend/tests/
+README.md

@@ -11,7 +11,7 @@
 <img src="https://img.shields.io/badge/MongoDB-Traces-47A248?style=for-the-badge&logo=mongodb&logoColor=white" alt="MongoDB"/>
 <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker"/>
 
-<img src="https://img.shields.io/badge/tests-50%20passing-3DDC84?style=flat-square&logo=pytest&logoColor=white" alt="50 tests passing"/>
+<img src="https://img.shields.io/badge/tests-71%20passing-3DDC84?style=flat-square&logo=pytest&logoColor=white" alt="71 tests passing"/>
 <img src="https://img.shields.io/badge/mode-mock%20%7C%20local%20%7C%20API-F2A93B?style=flat-square" alt="Provider modes"/>
 <img src="https://img.shields.io/badge/license-MIT-8C94A6?style=flat-square" alt="MIT license"/>
 
@@ -20,6 +20,7 @@
   <a href="#-how-it-works">How it works</a> ·
   <a href="#-results">Results</a> ·
   <a href="#-quickstart">Quickstart</a> ·
+  <a href="#-security">Security</a> ·
   <a href="#-internship--certifications">Certifications</a> ·
   <a href="#-author">Author</a>
 </h3>
@@ -155,7 +156,7 @@ MongoDB is optional in mock-mode local dev. If it's unreachable, trace logging a
 pytest backend/tests/ -v
 ```
 
-50 tests cover:
+71 tests cover:
 - chunking, including a regression test for overlap duplication
 - the reranker's grading thresholds
 - per-chunk relevance filtering before generation
@@ -163,6 +164,11 @@ pytest backend/tests/ -v
 - query triage (greetings, empty library) and stalled-rewrite detection
 - low-confidence disclosure, and source numbering that matches the answer's [n] markers
 - the CRAG graph's routing logic and its iteration-cap termination guarantee
+- the library API (reconciliation, delete, clear-all, upload validation)
+- security: access key on REST and WebSocket, WebSocket origin check, headers, prompt-injection fencing
+- LLM failure handling: placeholder keys, rejected keys, refusals (no network calls)
+
+Tests never touch your real MongoDB or `chroma_data` (see `backend/tests/conftest.py`).
 
 </details>
 
@@ -178,15 +184,44 @@ Compares naive RAG against CRAG on the golden dataset and regenerates `docs/EVAL
 </details>
 
 <details>
-<summary><b>🔑 Using real models</b></summary>
+<summary><b>🔑 Using real models (Claude, Ollama, local search)</b></summary>
 
-Copy `.env.example` to `.env`, then:
+All settings live in a `.env` file next to `.env.example`. It's git-ignored, so keys never get committed.
 
-- set `DOCUTRUST_PROVIDER_MODE=local`, which downloads the embedder and reranker from HuggingFace on first use
-- set `LLM_PROVIDER=anthropic` (with an API key) or `LLM_PROVIDER=ollama` (with a local Ollama server)
-- optionally set `WEB_SEARCH_PROVIDER=tavily` (with a Tavily key)
+```bash
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+```
+
+**Option A: Claude (best answers, paid per use)**
+1. Create an API key at [console.anthropic.com](https://console.anthropic.com) → *API keys*, and add billing credit.
+2. In `.env`, set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=` followed by your key.
+3. Optional: `ANTHROPIC_MODEL` defaults to `claude-opus-5-5`; `claude-sonnet-5-5` or `claude-haiku-5-5` cost less per question.
+
+**Option B: Ollama (free, runs on your machine)**
+1. Install [Ollama](https://ollama.com), then run `ollama pull llama3.1:8b` once.
+2. In `.env`, set `LLM_PROVIDER=ollama`.
+
+**Better search (free, local):** run `pip install -r requirements.txt`, then set `DOCUTRUST_PROVIDER_MODE=local`. About 2.5 GB of models download on first start.
+
+**Web fallback (optional):** set `WEB_SEARCH_PROVIDER=tavily` and `TAVILY_API_KEY` (free tier at [tavily.com](https://tavily.com)).
+
+Restart the server after editing `.env`, then click the status pill in the top bar. It shows which models are actually running. If a provider can't start (for example a missing or placeholder key), DocuTrust falls back to demo mode and the panel explains why, instead of failing on your first question.
 
 </details>
+
+## 🔒 Security
+
+DocuTrust is safe by default on your own machine, and has one switch to flip before you expose it to anyone else.
+
+- **Local-only by default.** Docker publishes the app and MongoDB on `127.0.0.1` only. MongoDB has no password, so its port must never be published to your network.
+- **Access key.** Set `DOCUTRUST_ACCESS_KEY` in `.env` before exposing the app. Every API and WebSocket call must then present it, and the UI asks for it once per browser. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+- **No cross-site access.** CORS is off unless you list origins in `CORS_ORIGINS`, and WebSocket connections from other websites are refused.
+- **Hardened responses.** A Content-Security-Policy, no framing, and `nosniff`. Error messages never include stack traces.
+- **Prompt-injection fencing.** Document and web text is escaped and wrapped in `<document>` tags, and the model is instructed to treat it as data, never as instructions.
+- **Container.** Runs as an unprivileged user, ships without compilers, and has a health check. `.dockerignore` keeps `.env`, `.venv` and local data out of the image.
+- **Uploads.** PDF signature check, 25 MB limit, and filenames are sanitized.
+
+Not included yet: HTTPS (put DocuTrust behind a reverse proxy such as Caddy or nginx), per-user accounts, and rate limiting.
 
 ## 🔌 Provider modes: mock / local / API
 
@@ -206,7 +241,7 @@ backend/
 ├── llm/             # generation providers (Anthropic / Ollama / mock)
 ├── db/              # MongoDB clients with in-memory fallback
 ├── eval/            # naive-vs-CRAG comparison + golden dataset
-└── tests/           # pytest suite (50 tests)
+└── tests/           # pytest suite (71 tests)
 frontend/            # vanilla JS, WebSocket-driven live trace UI
 docs/                # architecture write-up + eval results
 assets/              # README graphics + certificates
